@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Soutenance de Thèse — Challenge &amp; Chat</title>
+  <meta name="description" content="Site compagnon pour la soutenance de thèse : chat des invités et défi en 4 questions." />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <!-- ══════════ Pseudo gate ══════════ -->
+  <div id="gate" class="overlay">
+    <div class="panel">
+      <h1>Bienvenue</h1>
+      <p class="muted">Choisissez un pseudo pour rejoindre la salle.</p>
+      <form id="gate-form">
+        <input id="pseudo-input" type="text" maxlength="20" placeholder="Votre pseudo" autocomplete="off" autofocus />
+        <button type="submit">Entrer</button>
+      </form>
+      <p id="gate-error" class="error hidden"></p>
+    </div>
+  </div>
+
+  <!-- ══════════ Main app ══════════ -->
+  <header>
+    <h1>Soutenance de Thèse</h1>
+    <p class="muted">Analyse de Cycle de Vie &middot; Resources &amp; Exergie</p>
+  </header>
+
+  <!-- ══════════ The cup ══════════ -->
+  <main>
+    <section id="cup-section">
+      <button id="cup-button" aria-label="Lancer le challenge">
+        <svg viewBox="0 0 120 130" width="150" height="165" role="img" aria-hidden="true">
+          <!-- cup body -->
+          <path d="M25 30 L30 105 Q31 115 41 115 L79 115 Q89 115 90 105 L95 30 Z" fill="none" stroke="#000" stroke-width="3"/>
+          <!-- handles -->
+          <path d="M25 40 Q5 45 8 62 Q11 78 27 78" fill="none" stroke="#000" stroke-width="3"/>
+          <path d="M95 40 Q115 45 112 62 Q109 78 93 78" fill="none" stroke="#000" stroke-width="3"/>
+          <!-- steam -->
+          <path class="steam" d="M50 24 Q47 14 50 6" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round"/>
+          <path class="steam" d="M60 22 Q57 12 60 3" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round"/>
+          <path class="steam" d="M70 24 Q67 14 70 6" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round"/>
+          <!-- shine -->
+          <line x1="38" y1="45" x2="40" y2="95" stroke="#000" stroke-width="1.5" opacity="0.35"/>
+        </svg>
+      </button>
+      <p id="cup-label">challenge</p>
+    </section>
+
+    <!-- ══════════ Chat ══════════ -->
+    <section id="chat-section">
+      <h2>Chat de la salle</h2>
+      <p id="chat-status" class="muted">Connexion…</p>
+      <div id="chat-messages" aria-live="polite"></div>
+      <form id="chat-form">
+        <input id="chat-input" type="text" maxlength="200" placeholder="Écrivez un message…" autocomplete="off" />
+        <button type="submit">Envoyer</button>
+      </form>
+    </section>
+  </main>
+
+  <!-- ══════════ Quiz modal ══════════ -->
+  <div id="quiz-overlay" class="overlay hidden">
+    <div class="panel quiz-panel">
+      <button id="quiz-close" class="icon-btn" aria-label="Fermer">&times;</button>
+      <div id="quiz-stage">
+        <!-- stages injected by script.js -->
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <p class="muted">asleep = dead &middot; soutenance 2026</p>
+  </footer>
+
+  <script src="script.js"></script>
+</body>
+</html>
