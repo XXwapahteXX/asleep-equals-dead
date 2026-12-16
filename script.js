@@ -5,20 +5,41 @@
 'use strict';
 
 /* ─────────── Shared state ─────────── */
-const CHANNEL = 'soutenance-these-asleep-dead';
 let pseudo = sessionStorage.getItem('pseudo') || '';
 const chatInput = document.getElementById('chat-input');
 const chatForm = document.getElementById('chat-form');
 const chatMessages = document.getElementById('chat-messages');
 const chatStatus = document.getElementById('chat-status');
-let ws = null;
-let selfId = null;
+
+/* MQTT chat (public broker, no backend) */
+const MQTT_URL = 'wss://broker.emqx.io:8084/mqtt';
+const TOPIC = 'soutenance-these/asleep-equals-dead/chat';
+let client = null;
+const myId = Math.random().toString(36).slice(2, 10);
 
 /* ─────────── Utilities ─────────── */
 function htmlEscape(s) {
   return String(s).replace(/[&<>"']/g, c => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   }[c]));
+}
+
+/* Short click sound (WebAudio, no audio file needed) */
+function playClick() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(880, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(220, ctx.currentTime + 0.08);
+    gain.gain.setValueAtTime(0.15, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.09);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.1);
+    osc.onended = () => ctx.close();
+  } catch (e) { /* sound is optional */ }
 }
 
 /* ═══════════ Pseudo gate ═══════════ */
@@ -49,7 +70,7 @@ gateForm.addEventListener('submit', e => {
   connectChat();
 });
 
-/* ═══════════ Chat (hack.chat websocket) ═══════════ */
+/* ═══════════ Chat (MQTT over WebSocket) ═══════════ */
 function addSystemMsg(text) {
   const div = document.createElement('div');
   div.className = 'chat-system';
@@ -61,7 +82,7 @@ function addSystemMsg(text) {
 function addChatMsg(nick, text, time, self) {
   const div = document.createElement('div');
   div.className = 'chat-msg' + (self ? ' self' : '');
-  const t = time ? new Date(time * 1000) : new Date();
+  const t = time ? new Date(time) : new Date();
   const hh = String(t.getHours()).padStart(2, '0');
   const mm = String(t.getMinutes()).padStart(2, '0');
   div.innerHTML =
@@ -73,63 +94,51 @@ function addChatMsg(nick, text, time, self) {
 }
 
 function connectChat() {
-  if (pseudo) {
-    addSystemMsg('Bienvenue, ' + pseudo + '. Connexion au chat…');
+  addSystemMsg('Bienvenue, ' + pseudo + '. Connexion au chat…');
+  if (typeof mqtt === 'undefined') {
+    chatStatus.textContent = 'Chat indisponible (bibliothèque non chargée).';
+    return;
   }
   try {
-    ws = new WebSocket('wss://hack.chat/chat');
+    client = mqtt.connect(MQTT_URL, {
+      clientId: 'asleep-' + myId,
+      clean: true,
+      reconnectPeriod: 3000,
+      connectTimeout: 8000
+    });
   } catch (err) {
     chatStatus.textContent = 'Chat indisponible.';
     return;
   }
 
-  ws.onopen = () => {
-    ws.send(JSON.stringify({ cmd: 'join', channel: CHANNEL, nick: pseudo }));
-  };
+  client.on('connect', () => {
+    chatStatus.textContent = 'Connecté';
+    client.subscribe(TOPIC, { qos: 0 });
+  });
 
-  ws.onmessage = ev => {
+  client.on('message', (_topic, payload) => {
     let data;
-    try { data = JSON.parse(ev.data); } catch { return; }
-    switch (data.cmd) {
-      case 'chat':
-        addChatMsg(data.nick, data.text, data.time, data.nick === pseudo);
-        break;
-      case 'onlineSet':
-        chatStatus.textContent = data.users.length + ' connecté(s)';
-        break;
-      case 'onlineAdd':
-        if (data.nick !== pseudo) addSystemMsg(data.nick + ' a rejoint la salle');
-        break;
-      case 'onlineRemove':
-        addSystemMsg(data.nick + ' a quitté la salle');
-        break;
-      case 'info':
-        if (/taken|already|invalid/i.test(data.text || '')) {
-          chatStatus.textContent = 'Pseudo refusé par le chat : ' + (data.text || '');
-          addSystemMsg('Le pseudo « ' + pseudo + ' est peut-être déjà pris. Rechargez la page pour en choisir un autre.');
-        }
-        break;
-      case 'warn':
-        addSystemMsg('Avertissement : ' + (data.text || ''));
-        break;
-    }
-  };
+    try { data = JSON.parse(payload.toString()); } catch { return; }
+    if (!data || !data.nick || typeof data.text !== 'string') return;
+    if (data.id === myId) return; /* our own echo */
+    addChatMsg(data.nick, data.text, data.time ? new Date(data.time) : null, false);
+  });
 
-  ws.onclose = () => {
-    chatStatus.textContent = 'Chat déconnecté — reconnexion…';
-    setTimeout(() => { if (!gate.classList.contains('hidden') === false) connectChat(); }, 3000);
-  };
+  client.on('error', () => {
+    chatStatus.textContent = 'Erreur de connexion, nouvelle tentative…';
+  });
 
-  ws.onerror = () => {
-    chatStatus.textContent = 'Chat indisponible.';
-  };
+  client.on('close', () => {
+    if (chatStatus) chatStatus.textContent = 'Reconnexion…';
+  });
 }
 
 chatForm.addEventListener('submit', e => {
   e.preventDefault();
   const text = chatInput.value.trim();
-  if (!text || !ws || ws.readyState !== WebSocket.OPEN) return;
-  ws.send(JSON.stringify({ cmd: 'chat', text }));
+  if (!text || !client || !client.connected) return;
+  client.publish(TOPIC, JSON.stringify({ id: myId, nick: pseudo, text, time: Date.now() }), { qos: 0 });
+  addChatMsg(pseudo, text, new Date(), true);
   chatInput.value = '';
 });
 
@@ -144,6 +153,7 @@ const MAP_EMBED =
   'https://www.openstreetmap.org/export/embed.html?bbox=-0.6100%2C44.7750%2C-0.5500%2C44.8050&layer=mapnik&marker=44.7896%2C-0.5800';
 
 cupButton.addEventListener('click', () => {
+  playClick();
   quizOverlay.classList.remove('hidden');
   stageIntro();
 });
@@ -229,7 +239,7 @@ function stageQ3() {
     const norm = v.trim().toLowerCase();
     if (norm === 'rouge' || norm === 'red') {
       clearStage();
-      const wrap = makeRow(
+      makeRow(
         '<h3>Bon pour la suite</h3>' +
         '<p class="question">Maintenant, l\'étape finale, c\'est très dur. Vous êtes-vous concentrés sur la slide 10 ? ' +
         'Bravo, car c\'était la plus chiante. La question est la suivante…</p>', false);
@@ -238,31 +248,27 @@ function stageQ3() {
   });
 }
 
-/* — Stage 4 : 17h00 — */
+/* — Stage 4 : le numéro — */
 function stageQ4() {
   clearStage();
-  const wrap = makeRow(
+  makeRow(
     '<h3>Question finale</h3>' +
-    '<p class="question">Êtes-vous disponible à 17h00 de l\'après-midi ?</p>', false);
-  const choices = document.createElement('div');
-  choices.className = 'choices';
-  const yes = document.createElement('button');
-  yes.textContent = 'Oui';
-  const no = document.createElement('button');
-  no.textContent = 'Non…';
-  choices.append(yes, no);
-  wrap.appendChild(choices);
-  yes.addEventListener('click', () => finalStage('Parfait. Réservation immédiate, comme un vrai scientifique.'));
-  no.addEventListener('click', () => finalStage('Menteur. Inscris-toi quand même, on t\'en voudra pas.'));
+    '<p class="question">Quel est le numéro ?</p>');
+  bindAnswer('form.quiz-form', v => {
+    const norm = v.trim().toLowerCase();
+    if (norm === '14' || norm === 'quatorze') {
+      success('🎯', 'Exactement 14. On ne peut plus précis.', finalStage);
+    } else wrong();
+  });
 }
 
 /* — Final : booking + map — */
-function finalStage(message) {
+function finalStage() {
   clearStage();
   quizStage.classList.add('celebrate');
   const wrap = makeRow(
     '<h3>🏆 Challenge réussi !</h3>' +
-    '<p class="question">' + message + '</p>' +
+    '<p class="question">Dernière chose : êtes-vous disponible à 17h00 de l\'après-midi ?</p>' +
     '<p class="question"><strong>Suis ce lien et inscris-toi :</strong></p>' +
     '<a class="booking" href="' + EVA_LINK + '" target="_blank" rel="noopener">Réserver ma place à l\'EVA</a>', false);
   const fig = document.createElement('figure');
@@ -299,7 +305,7 @@ function wrong() {
 function success(emoji, message, next) {
   clearStage();
   quizStage.classList.add('celebrate');
-  const wrap = makeRow(
+  makeRow(
     '<p class="big-emoji">' + emoji + '</p>' +
     '<p class="question">' + message + '</p>', false);
   if (next) setTimeout(next, 2200);
