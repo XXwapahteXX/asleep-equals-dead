@@ -241,23 +241,23 @@ function stageQ3() {
       clearStage();
       makeRow(
         '<h3>Bon pour la suite</h3>' +
-        '<p class="question">Maintenant, l\'étape finale, c\'est très dur. Vous êtes-vous concentrés sur la slide 10 ? ' +
-        'Bravo, car c\'était la plus chiante. La question est la suivante…</p>', false);
+        '<p class="question">Maintenant, ça devient très dur. Bravo, vous êtes arrivés jusqu\'ici. ' +
+        'La question est la suivante…</p>', false);
       setTimeout(() => stageQ4(), 3000);
     } else wrong();
   });
 }
 
-/* — Stage 4 : le numéro — */
+/* — Stage 4 : le chapitre manquant — */
 function stageQ4() {
   clearStage();
   makeRow(
     '<h3>Question finale</h3>' +
-    '<p class="question">Quel est le numéro ?</p>');
+    '<p class="question">Quel est le numéro du chapitre manquant sur le manuscrit posé sur le pupitre à l\'entrée ?</p>');
   bindAnswer('form.quiz-form', v => {
     const norm = v.trim().toLowerCase();
-    if (norm === '14' || norm === 'quatorze') {
-      success('🎯', 'Exactement 14. On ne peut plus précis.', finalStage);
+    if (norm === '4' || norm === 'quatre') {
+      success('📖', 'Exactement, le chapitre 4 manquait à l\'appel.', finalStage);
     } else wrong();
   });
 }
